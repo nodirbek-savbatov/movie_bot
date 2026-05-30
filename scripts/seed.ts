@@ -5,9 +5,8 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
 async function seed() {
-  console.log('🌱 Seeding database...');
+  console.log('Seeding database...');
 
-  // Seed genres
   const genres = [
     { name: 'Action', nameRu: 'Боевик', nameUz: 'Jangovar', slug: 'action' },
     { name: 'Comedy', nameRu: 'Комедия', nameUz: 'Komediya', slug: 'comedy' },
@@ -21,17 +20,21 @@ async function seed() {
     { name: 'Adventure', nameRu: 'Приключения', nameUz: 'Sarguzasht', slug: 'adventure' },
   ];
 
-  for (const g of genres) {
+  for (const genre of genres) {
     await prisma.genre.upsert({
-      where: { slug: g.slug },
-      create: g,
-      update: {},
+      where: { slug: genre.slug },
+      create: genre,
+      update: {
+        name: genre.name,
+        nameRu: genre.nameRu,
+        nameUz: genre.nameUz,
+        isActive: true,
+      },
     });
   }
 
-  console.log(`✅ Seeded ${genres.length} genres`);
+  console.log(`Seeded ${genres.length} genres`);
 
-  // Seed sample movies (no real video — for UI testing)
   const actionGenre = await prisma.genre.findUnique({ where: { slug: 'action' } });
   const crimeGenre = await prisma.genre.findUnique({ where: { slug: 'crime' } });
 
@@ -81,35 +84,40 @@ async function seed() {
   ];
 
   for (const movie of sampleMovies) {
-    const created = await prisma.movie.upsert({
-      where: { id: sampleMovies.indexOf(movie) + 1 },
-      create: movie,
-      update: movie,
-    }).catch(async () => {
-      return prisma.movie.create({ data: movie });
+    const existing = await prisma.movie.findFirst({
+      where: {
+        title: movie.title,
+        year: movie.year,
+      },
+      select: { id: true },
     });
 
-    // Link genres
+    const movieId = existing?.id ?? (await prisma.movie.create({ data: movie })).id;
+
     if (actionGenre) {
       await prisma.movieGenre.upsert({
-        where: { movieId_genreId: { movieId: created.id, genreId: actionGenre.id } },
-        create: { movieId: created.id, genreId: actionGenre.id },
+        where: { movieId_genreId: { movieId, genreId: actionGenre.id } },
+        create: { movieId, genreId: actionGenre.id },
         update: {},
-      }).catch(() => {});
+      });
     }
+
     if (crimeGenre && movie.title === 'The Dark Knight') {
       await prisma.movieGenre.upsert({
-        where: { movieId_genreId: { movieId: created.id, genreId: crimeGenre.id } },
-        create: { movieId: created.id, genreId: crimeGenre.id },
+        where: { movieId_genreId: { movieId, genreId: crimeGenre.id } },
+        create: { movieId, genreId: crimeGenre.id },
         update: {},
-      }).catch(() => {});
+      });
     }
   }
 
-  console.log(`✅ Seeded ${sampleMovies.length} sample movies`);
-  console.log('🎉 Seed complete!');
+  console.log(`Ensured ${sampleMovies.length} sample movies`);
+  console.log('Seed complete');
 }
 
 seed()
-  .catch((err) => { console.error('Seed error:', err); process.exit(1); })
+  .catch((err) => {
+    console.error('Seed error:', err);
+    process.exit(1);
+  })
   .finally(() => prisma.$disconnect());

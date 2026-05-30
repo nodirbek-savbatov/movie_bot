@@ -47,12 +47,28 @@ class UserService {
   }
 
   async setAdmin(userId: bigint, isAdmin: boolean): Promise<void> {
-    await prisma.user.update({ where: { id: userId }, data: { isAdmin } });
+    await prisma.user.upsert({
+      where: { id: userId },
+      create: {
+        id: userId,
+        firstName: `user_${userId}`,
+        isAdmin,
+      },
+      update: { isAdmin },
+    });
     await cache.del(`user:${userId}`);
   }
 
   async ban(userId: bigint): Promise<void> {
-    await prisma.user.update({ where: { id: userId }, data: { isBanned: true } });
+    await prisma.user.upsert({
+      where: { id: userId },
+      create: {
+        id: userId,
+        firstName: `user_${userId}`,
+        isBanned: true,
+      },
+      update: { isBanned: true },
+    });
     await cache.del(`user:${userId}`);
   }
 

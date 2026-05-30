@@ -39,7 +39,7 @@ class SerialService {
     const cached = await cache.get(cacheKey);
     if (cached) return cached;
 
-    const serial = await prisma.serial.findUnique({
+    const serial = await prisma.serial.findFirst({
       where: { id, isActive: true },
       include: {
         episodes: {

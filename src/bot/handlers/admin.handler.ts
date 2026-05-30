@@ -17,6 +17,12 @@ export function registerAdminHandlers(bot: Telegraf<BotContext>) {
     return userService.isAdmin(BigInt(ctx.from.id));
   }
 
+  function parseTelegramId(value: string | undefined): bigint | null {
+    if (!value) return null;
+    const trimmed = value.trim();
+    return /^\d+$/.test(trimmed) ? BigInt(trimmed) : null;
+  }
+
   // ─── Janr boshqaruv callbacklari ─────────────────────────────────────────
   bot.action('genre_mgmt:add', async (ctx) => {
     if (!await isAdmin(ctx)) return;
@@ -79,18 +85,20 @@ export function registerAdminHandlers(bot: Telegraf<BotContext>) {
   bot.command('ban', async (ctx) => {
     if (!await isAdmin(ctx)) return;
     const args = ctx.message.text.split(' ');
-    if (args.length < 2) { await ctx.reply('Ishlatish: /ban <user_id>'); return; }
-    await userService.ban(BigInt(args[1]));
-    await ctx.reply(`✅ Foydalanuvchi ${args[1]} bloklandi.`);
+    const userId = parseTelegramId(args[1]);
+    if (!userId) { await ctx.reply('Ishlatish: /ban <user_id>'); return; }
+    await userService.ban(userId);
+    await ctx.reply(`✅ Foydalanuvchi ${userId} bloklandi.`);
   });
 
   // ─── /setadmin <user_id> ──────────────────────────────────────────────────
   bot.command('setadmin', async (ctx) => {
     if (!await isAdmin(ctx)) return;
     const args = ctx.message.text.split(' ');
-    if (args.length < 2) { await ctx.reply('Ishlatish: /setadmin <user_id>'); return; }
-    await userService.setAdmin(BigInt(args[1]), true);
-    await ctx.reply(`✅ Foydalanuvchi ${args[1]} admin qilindi.`);
+    const userId = parseTelegramId(args[1]);
+    if (!userId) { await ctx.reply('Ishlatish: /setadmin <user_id>'); return; }
+    await userService.setAdmin(userId, true);
+    await ctx.reply(`✅ Foydalanuvchi ${userId} admin qilindi.`);
   });
 
   // ─── /cache_clear ─────────────────────────────────────────────────────────

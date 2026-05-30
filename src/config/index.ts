@@ -8,13 +8,37 @@ function required(key: string): string {
   return val;
 }
 
+function parseBigIntList(value: string | undefined, key: string): bigint[] {
+  if (!value?.trim()) return [];
+
+  return value
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+    .map((id) => {
+      if (!/^\d+$/.test(id)) {
+        throw new Error(`Invalid ${key} value: ${id}`);
+      }
+      return BigInt(id);
+    });
+}
+
+function parsePositiveInt(value: string | undefined, fallback: number, key: string): number {
+  const raw = value ?? String(fallback);
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error(`Invalid ${key} value: ${raw}`);
+  }
+  return parsed;
+}
+
 export const config = {
   bot: {
     token: required('BOT_TOKEN'),
     username: required('BOT_USERNAME').replace('@', ''), // @ belgisini olib tashlaymiz
-    adminIds: (process.env.ADMIN_IDS || '').split(',').map(id => BigInt(id.trim())).filter(Boolean),
+    adminIds: parseBigIntList(process.env.ADMIN_IDS, 'ADMIN_IDS'),
     webhookUrl: process.env.WEBHOOK_URL || '',
-    webhookPort: parseInt(process.env.WEBHOOK_PORT || '3000'),
+    webhookPort: parsePositiveInt(process.env.WEBHOOK_PORT, 3000, 'WEBHOOK_PORT'),
   },
   channel: {
     storageId: required('STORAGE_CHANNEL_ID'),
@@ -27,18 +51,18 @@ export const config = {
     password: process.env.REDIS_PASSWORD || undefined,
   },
   cache: {
-    ttlTrending: parseInt(process.env.CACHE_TTL_TRENDING || '300'),
-    ttlMovie: parseInt(process.env.CACHE_TTL_MOVIE || '3600'),
-    ttlUser: parseInt(process.env.CACHE_TTL_USER || '1800'),
-    ttlGenre: parseInt(process.env.CACHE_TTL_GENRE || '86400'),
+    ttlTrending: parsePositiveInt(process.env.CACHE_TTL_TRENDING, 300, 'CACHE_TTL_TRENDING'),
+    ttlMovie: parsePositiveInt(process.env.CACHE_TTL_MOVIE, 3600, 'CACHE_TTL_MOVIE'),
+    ttlUser: parsePositiveInt(process.env.CACHE_TTL_USER, 1800, 'CACHE_TTL_USER'),
+    ttlGenre: parsePositiveInt(process.env.CACHE_TTL_GENRE, 86400, 'CACHE_TTL_GENRE'),
   },
   pagination: {
-    pageSize: parseInt(process.env.PAGE_SIZE || '10'),
-    shortsBatchSize: parseInt(process.env.SHORTS_BATCH_SIZE || '5'),
+    pageSize: parsePositiveInt(process.env.PAGE_SIZE, 10, 'PAGE_SIZE'),
+    shortsBatchSize: parsePositiveInt(process.env.SHORTS_BATCH_SIZE, 5, 'SHORTS_BATCH_SIZE'),
   },
   telegram: {
-    apiDelayMs: parseInt(process.env.TELEGRAM_API_DELAY_MS || '50'),
-    broadcastDelayMs: parseInt(process.env.BROADCAST_DELAY_MS || '100'),
+    apiDelayMs: parsePositiveInt(process.env.TELEGRAM_API_DELAY_MS, 50, 'TELEGRAM_API_DELAY_MS'),
+    broadcastDelayMs: parsePositiveInt(process.env.BROADCAST_DELAY_MS, 100, 'BROADCAST_DELAY_MS'),
   },
   nodeEnv: process.env.NODE_ENV || 'development',
   logLevel: process.env.LOG_LEVEL || 'info',

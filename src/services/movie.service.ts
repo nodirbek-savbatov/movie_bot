@@ -14,7 +14,7 @@ class MovieService {
     const cached = await cache.get<MovieWithGenres>(cacheKey);
     if (cached) return cached;
 
-    const movie = await prisma.movie.findUnique({
+    const movie = await prisma.movie.findFirst({
       where: { id, isActive: true },
       include: {
         genres: { include: { genre: true } },
@@ -79,24 +79,23 @@ class MovieService {
 
   // Use pre-seeded random IDs approach instead of ORDER BY RANDOM()
   async getRandomMovie(excludeId?: number): Promise<MovieWithGenres | null> {
-    const count = await cache.get<number>('movies:count');
-    
-    let totalCount = count;
-    if (!totalCount) {
-      totalCount = await prisma.movie.count({
-        where: { isPublished: true, isActive: true },
-      });
-      await cache.set('movies:count', totalCount, 300);
-    }
-
-    if (!totalCount || totalCount === 0) return null;
-
-    const skip = Math.floor(Math.random() * totalCount);
     const where = {
       isPublished: true,
       isActive: true,
       ...(excludeId && { id: { not: excludeId } }),
     };
+    const cacheKey = excludeId ? `movies:count:exclude:${excludeId}` : 'movies:count';
+    const count = await cache.get<number>(cacheKey);
+    
+    let totalCount = count;
+    if (!totalCount) {
+      totalCount = await prisma.movie.count({ where });
+      await cache.set(cacheKey, totalCount, 300);
+    }
+
+    if (!totalCount || totalCount === 0) return null;
+
+    const skip = Math.floor(Math.random() * totalCount);
 
     const movie = await prisma.movie.findFirst({
       where,
@@ -382,20 +381,39 @@ async search(query: string, page = 0, limit = 10): Promise<SearchResult> {
   }
 
   async addFavorite(userId: bigint, movieId: number): Promise<void> {
-    await prisma.favorite.upsert({
-      where: { userId_movieId: { userId, movieId } },
-      create: { userId, movieId },
-      update: {},
-    });
-    await this.incrementSaves(movieId);
+    let created = false;
+    try {
+      await prisma.favorite.create({ data: { userId, movieId } });
+      created = true;
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'P2002') {
+        throw err;
+      }
+    }
+
+    if (created) {
+      await this.incrementSaves(movieId);
+    }
     await cache.del(`recs:${userId}`);
   }
 
   async removeFavorite(userId: bigint, movieId: number): Promise<void> {
-    await prisma.favorite.delete({
-      where: { userId_movieId: { userId, movieId } },
-    }).catch(() => {});
-    await this.decrementSaves(movieId);
+    let deleted = false;
+    try {
+      await prisma.favorite.delete({
+        where: { userId_movieId: { userId, movieId } },
+      });
+      deleted = true;
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'P2025') {
+        throw err;
+      }
+    }
+
+    if (deleted) {
+      await this.decrementSaves(movieId);
+    }
+    await cache.del(`recs:${userId}`);
   }
 
   async isFavorite(userId: bigint, movieId: number): Promise<boolean> {
@@ -420,6 +438,7 @@ async search(query: string, page = 0, limit = 10): Promise<SearchResult> {
     await Promise.all([
       cache.del('trending:list'),
       cache.del('movies:count'),
+      cache.delPattern('movies:count:exclude:*'),
       cache.delPattern('latest:*'),
       cache.delPattern('most_viewed:*'),
       cache.delPattern('genre:*'),

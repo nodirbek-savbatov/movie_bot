@@ -11,6 +11,10 @@ import { Keyboards } from '../../utils/keyboards';
 import { logger } from '../../utils/logger';
 
 export function registerMessageHandlers(bot: Telegraf<BotContext>) {
+  function parseTelegramId(value: string): bigint | null {
+    const trimmed = value.trim();
+    return /^\d+$/.test(trimmed) ? BigInt(trimmed) : null;
+  }
 
   // ─── 🔍 Kino qidirish ─────────────────────────────────────────────────────
   bot.hears('🔍 Kino qidirish', async (ctx) => {
@@ -221,8 +225,8 @@ bot.on('text', async (ctx) => {
     if (state === 'adding_admin') {
       (ctx.session as any).state = undefined;
       if (!await userService.isAdmin(BigInt(ctx.from!.id))) return;
-      const targetId = BigInt(ctx.message.text.trim());
-      if (isNaN(Number(targetId))) {
+      const targetId = parseTelegramId(ctx.message.text);
+      if (!targetId) {
         await ctx.reply('❌ Noto\'g\'ri ID. Raqam kiriting.');
         return;
       }
