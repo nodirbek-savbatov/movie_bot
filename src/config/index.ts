@@ -41,7 +41,10 @@ export const config = {
     webhookPort: parsePositiveInt(process.env.WEBHOOK_PORT, 3000, 'WEBHOOK_PORT'),
   },
   channel: {
-    storageId: required('STORAGE_CHANNEL_ID'),
+    movieStorageId: process.env.MOVIE_STORAGE_CHANNEL_ID || required('STORAGE_CHANNEL_ID'),
+    serialStorageId: process.env.SERIAL_STORAGE_CHANNEL_ID || process.env.STORAGE_CHANNEL_ID || '',
+    mainId: process.env.MAIN_CHANNEL_ID || '',
+    storageId: process.env.MOVIE_STORAGE_CHANNEL_ID || required('STORAGE_CHANNEL_ID'),
   },
   database: {
     url: required('DATABASE_URL'),

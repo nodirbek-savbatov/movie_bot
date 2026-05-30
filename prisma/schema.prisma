@@ -257,3 +257,16 @@ model BotState {
 
   @@map("bot_states")
 }
+
+model RequiredChannel {
+  id        Int      @id @default(autoincrement())
+  chatId    String   @unique
+  title     String
+  inviteUrl String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+  @@map("required_channels")
+}

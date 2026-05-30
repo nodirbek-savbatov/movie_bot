@@ -5,6 +5,8 @@ import { movieService } from '../../services/movie.service';
 import { shortsService } from '../../services/shorts.service';
 import { genreService } from '../../services/genre.service';
 import { analyticsService } from '../../services/analytics.service';
+import { userService } from '../../services/user.service';
+import { requiredChannelService } from '../../services/required-channel.service';
 import { config } from '../../config';
 import { Keyboards } from '../../utils/keyboards';
 import { logger } from '../../utils/logger';
@@ -60,7 +62,7 @@ export function registerCallbackHandlers(bot: Telegraf<BotContext>) {
       // Use copyMessage — never re-uploads
       await ctx.telegram.copyMessage(
         ctx.chat!.id,
-        config.channel.storageId,
+        config.channel.movieStorageId,
         movie.channelMessageId
       );
 
@@ -208,7 +210,7 @@ export function registerCallbackHandlers(bot: Telegraf<BotContext>) {
     if (short.channelMessageId) {
       sentMessage = await ctx.telegram.copyMessage(
         ctx.chat!.id,
-        config.channel.storageId,
+        config.channel.movieStorageId,
         short.channelMessageId,
         {
           caption,
@@ -263,6 +265,25 @@ export function registerCallbackHandlers(bot: Telegraf<BotContext>) {
     const userId = BigInt(ctx.from!.id);
     await shortsService.recordLike(shortId, userId);
     await ctx.answerCbQuery('❤️ Layk bosildi!');
+  });
+
+  bot.action('subscription:check', async (ctx) => {
+    const missingChannels = await requiredChannelService.getMissingChannels(ctx.telegram, ctx.from!.id);
+    if (missingChannels.length > 0) {
+      await ctx.answerCbQuery('Hali obuna to\'liq emas');
+      await ctx.reply(
+        'Quyidagi kanallarga obuna bo\'ling va qayta tekshiring.',
+        requiredChannelService.subscriptionKeyboard(missingChannels)
+      );
+      return;
+    }
+
+    await ctx.answerCbQuery('Obuna tasdiqlandi');
+    await ctx.reply('✅ Obuna tasdiqlandi. /start ni bosing.', Keyboards.mainMenu());
+  });
+
+  bot.action('subscription:missing_url', async (ctx) => {
+    await ctx.answerCbQuery('Bu kanal uchun invite link kiritilmagan. Adminga xabar bering.');
   });
 
   // ─── Pagination ──────────────────────────────────────────────────────────
@@ -384,6 +405,7 @@ export function registerCallbackHandlers(bot: Telegraf<BotContext>) {
 
   // ─── Admin actions ─────────────────────────────────────────────────────────
   bot.action(/^admin:delete:(\d+)$/, async (ctx) => {
+    if (!await userService.isAdmin(BigInt(ctx.from!.id))) return;
     const movieId = parseInt(ctx.match[1]);
     await movieService.deleteMovie(movieId);
     await ctx.editMessageText(`✅ Movie ${movieId} deleted.`).catch(() => {});
@@ -391,6 +413,7 @@ export function registerCallbackHandlers(bot: Telegraf<BotContext>) {
   });
 
   bot.action(/^admin:publish:(\d+)$/, async (ctx) => {
+    if (!await userService.isAdmin(BigInt(ctx.from!.id))) return;
     const movieId = parseInt(ctx.match[1]);
     await movieService.publishMovie(movieId);
     await ctx.editMessageText(`✅ Movie ${movieId} published!`).catch(() => {});

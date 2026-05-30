@@ -10,12 +10,51 @@ import { logger } from '../../utils/logger';
 
 const CANCEL_KB = Markup.inlineKeyboard([[Markup.button.callback('❌ Bekor qilish', 'edit:cancel')]]);
 
+async function showEditFields(ctx: Scenes.WizardContext, movieId: number) {
+  const movie = await movieService.getMovieById(movieId);
+  if (!movie) {
+    await ctx.reply('❌ Kino topilmadi. ID ni tekshiring.', CANCEL_KB as any);
+    return false;
+  }
+
+  (ctx.wizard.state as Record<string, unknown>).movieId = movieId;
+
+  const genres = movie.genres.map(g => g.genre.name).join(', ');
+  const info =
+    `📋 <b>${movie.title}</b> (ID: ${movie.id})\n` +
+    `📅 ${movie.year || '?'}  ⏱ ${movie.duration || '?'} daq  🌍 ${movie.country || '?'}\n` +
+    `🎭 ${genres || 'Kiritilmagan'}\n\n` +
+    `Qaysi maydonni tahrirlaysiz?`;
+
+  await ctx.reply(info, {
+    parse_mode: 'HTML',
+    ...Markup.inlineKeyboard([
+      [Markup.button.callback('📝 Nomi', 'edit_field:title'), Markup.button.callback('🌍 Mamlakat', 'edit_field:country')],
+      [Markup.button.callback('📅 Yil', 'edit_field:year'), Markup.button.callback('⏱ Davomiyligi', 'edit_field:duration')],
+      [Markup.button.callback('📖 Tavsif', 'edit_field:description'), Markup.button.callback('🏷 Teglar', 'edit_field:tags')],
+      [Markup.button.callback('🎭 Janrlar', 'edit_field:genres'), Markup.button.callback('🖼 Poster', 'edit_field:poster')],
+      [Markup.button.callback('❌ Bekor qilish', 'edit:cancel')],
+    ]),
+  });
+
+  return true;
+}
+
 export const editMovieScene = new Scenes.WizardScene<Scenes.WizardContext>(
   'edit_movie',
 
   // Step 0: ID so'rash + ro'yxat
   async (ctx) => {
     (ctx.wizard.state as Record<string, unknown>).editData = {};
+    const state = ctx.wizard.state as { movieId?: number };
+
+    if (state.movieId) {
+      const shown = await showEditFields(ctx, state.movieId);
+      if (shown) {
+        ctx.wizard.selectStep(2);
+        return;
+      }
+    }
 
     try {
       const movies = await prisma.movie.findMany({
@@ -53,31 +92,7 @@ export const editMovieScene = new Scenes.WizardScene<Scenes.WizardContext>(
     }
 
     try {
-      const movie = await movieService.getMovieById(movieId);
-      if (!movie) {
-        await ctx.reply('❌ Kino topilmadi. ID ni tekshiring.', CANCEL_KB as any);
-        return;
-      }
-
-      (ctx.wizard.state as Record<string, unknown>).movieId = movieId;
-
-      const genres = movie.genres.map(g => g.genre.name).join(', ');
-      const info =
-        `📋 <b>${movie.title}</b> (ID: ${movie.id})\n` +
-        `📅 ${movie.year || '?'}  ⏱ ${movie.duration || '?'} daq  🌍 ${movie.country || '?'}\n` +
-        `🎭 ${genres || 'Kiritilmagan'}\n\n` +
-        `Qaysi maydonni tahrirlaysiz?`;
-
-      await ctx.reply(info, {
-        parse_mode: 'HTML',
-        ...Markup.inlineKeyboard([
-          [Markup.button.callback('📝 Nomi', 'edit_field:title'), Markup.button.callback('🌍 Mamlakat', 'edit_field:country')],
-          [Markup.button.callback('📅 Yil', 'edit_field:year'), Markup.button.callback('⏱ Davomiyligi', 'edit_field:duration')],
-          [Markup.button.callback('📖 Tavsif', 'edit_field:description'), Markup.button.callback('🏷 Teglar', 'edit_field:tags')],
-          [Markup.button.callback('🎭 Janrlar', 'edit_field:genres'), Markup.button.callback('🖼 Poster', 'edit_field:poster')],
-          [Markup.button.callback('❌ Bekor qilish', 'edit:cancel')],
-        ]),
-      });
+      await showEditFields(ctx, movieId);
     } catch {
       await ctx.reply('⚠️ Kino ma\'lumotlarini yuklashda xatolik yuz berdi.', CANCEL_KB as any);
       return ctx.scene.leave();

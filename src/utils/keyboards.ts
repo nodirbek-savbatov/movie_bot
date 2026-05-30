@@ -17,10 +17,12 @@ export const Keyboards = {
   adminMenu() {
     return Markup.keyboard([
       ['➕ Kino qo\'shish', '📺 Seriallar boshqaruvi'],
-      ['✏️ Kinoni tahrirlash', '🗑 Kinoni o\'chirish'],
+      ['🎬 Kinolar ro\'yxati', '✏️ Kinoni tahrirlash'],
+      ['🗑 Kinoni o\'chirish'],
       ['📊 Statistika', '🎬 Janrlarni boshqarish'],
       ['🎞 Short qo\'shish', '📢 Xabar yuborish'],
-      ['👑 Admin qo\'shish', '🔄 Trend yangilash'],
+      ['👑 Admin qo\'shish', '📝 Majburiy obuna'],
+      ['🔄 Trend yangilash'],
       ['🔙 Asosiy menyu'],
     ]).resize();
   },
@@ -55,6 +57,24 @@ export const Keyboards = {
         Markup.button.url('🎲 Tasodifiy', `https://t.me/${cleanUsername}?start=random`),
         Markup.button.url('🎞 Shorts', `https://t.me/${cleanUsername}?start=shorts`),
       ],
+    ]);
+  },
+
+  publicMoviePost(movieId: number, botUsername: string) {
+    const cleanUsername = botUsername.replace('@', '');
+    return Markup.inlineKeyboard([
+      [Markup.button.url('Tomosha qilish', `https://t.me/${cleanUsername}?start=movie_${movieId}`)],
+    ]);
+  },
+
+  adminMovieManage(movieId: number) {
+    return Markup.inlineKeyboard([
+      [Markup.button.callback('Asosiy kanalga yuborish', `admin:send_main:${movieId}`)],
+      [
+        Markup.button.callback('Tahrirlash', `admin:edit_movie:${movieId}`),
+        Markup.button.callback('O\'chirish', `admin:delete:${movieId}`),
+      ],
+      [Markup.button.callback('Bekor qilish', 'admin:cancel')],
     ]);
   },
 

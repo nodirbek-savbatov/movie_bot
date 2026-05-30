@@ -19,7 +19,7 @@ export function registerChannelHandlers(bot: Telegraf<BotContext>) {
       const oldMember = update.old_chat_member;
 
       // Faqat bizning kanalimiz uchun
-      if (chat.id.toString() !== config.channel.storageId) return;
+      if (!config.channel.mainId || chat.id.toString() !== config.channel.mainId) return;
 
       // Chiqib ketdi: avval member edi, endi left/kicked
       const wasIn = ['member', 'administrator', 'creator'].includes(oldMember.status);

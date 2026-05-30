@@ -6,6 +6,7 @@ import { shortsService } from '../../services/shorts.service';
 import { genreService } from '../../services/genre.service';
 import { analyticsService } from '../../services/analytics.service';
 import { userService } from '../../services/user.service';
+import { requiredChannelService } from '../../services/required-channel.service';
 import { config } from '../../config';
 import { Keyboards } from '../../utils/keyboards';
 import { logger } from '../../utils/logger';
@@ -14,6 +15,38 @@ export function registerMessageHandlers(bot: Telegraf<BotContext>) {
   function parseTelegramId(value: string): bigint | null {
     const trimmed = value.trim();
     return /^\d+$/.test(trimmed) ? BigInt(trimmed) : null;
+  }
+
+  function parseRequiredChannelInput(value: string): { chatId: string; title: string; inviteUrl?: string } | null {
+    const parts = value.split('|').map((part) => part.trim()).filter(Boolean);
+    if (parts.length < 2) return null;
+    return { chatId: parts[0], title: parts[1], inviteUrl: parts[2] };
+  }
+
+  async function sendMovieCard(ctx: BotContext, movieId: number): Promise<void> {
+    const movie = await movieService.getMovieById(movieId);
+    if (!movie || !movie.isPublished || !movie.isActive) {
+      await ctx.reply('❌ Bu kod bo\'yicha kino topilmadi.');
+      return;
+    }
+
+    const userId = BigInt(ctx.from!.id);
+    const isFav = await movieService.isFavorite(userId, movie.id);
+    const caption = movieService.formatMovieCaption(movie);
+
+    if (movie.posterFileId) {
+      await ctx.replyWithPhoto(movie.posterFileId, {
+        caption,
+        parse_mode: 'HTML',
+        reply_markup: Keyboards.movieActions(movie.id, isFav).reply_markup,
+      });
+      return;
+    }
+
+    await ctx.reply(caption, {
+      parse_mode: 'HTML',
+      reply_markup: Keyboards.movieActions(movie.id, isFav).reply_markup,
+    });
   }
 
   // ─── 🔍 Kino qidirish ─────────────────────────────────────────────────────
@@ -77,7 +110,7 @@ export function registerMessageHandlers(bot: Telegraf<BotContext>) {
     const caption = shortsService.formatShortCaption(short as any);
     let sentMessage: any;
     if (short.channelMessageId) {
-      sentMessage = await ctx.telegram.copyMessage(ctx.chat!.id, config.channel.storageId, short.channelMessageId, {
+      sentMessage = await ctx.telegram.copyMessage(ctx.chat!.id, config.channel.movieStorageId, short.channelMessageId, {
         caption, parse_mode: 'HTML',
         reply_markup: Keyboards.shorts(short.id, short.movieId).reply_markup,
       });
@@ -172,6 +205,19 @@ export function registerMessageHandlers(bot: Telegraf<BotContext>) {
     await ctx.scene.enter('broadcast');
   });
 
+  bot.hears('🎬 Kinolar ro\'yxati', async (ctx) => {
+    if (!await userService.isAdmin(BigInt(ctx.from!.id))) return;
+    const movies = await movieService.getLatest(0, 10);
+    if (movies.length === 0) {
+      await ctx.reply('Kinolar topilmadi.');
+      return;
+    }
+    await ctx.reply('🎬 <b>Kinolar ro\'yxati</b>\n\nID yuborsangiz boshqaruv menyusi chiqadi:', {
+      parse_mode: 'HTML',
+      reply_markup: Keyboards.movieList(movies, 'latest', 0, movies.length === 10).reply_markup,
+    });
+  });
+
   bot.hears('👑 Admin qo\'shish', async (ctx) => {
     if (!await userService.isAdmin(BigInt(ctx.from!.id))) return;
     (ctx.session as any).state = 'adding_admin';
@@ -179,6 +225,24 @@ export function registerMessageHandlers(bot: Telegraf<BotContext>) {
       '👑 <b>Admin qo\'shish</b>\n\nFoydalanuvchining Telegram ID sini yuboring:\n\n<i>ID ni bilish uchun @userinfobot ga /start yuboring</i>',
       { parse_mode: 'HTML' }
     );
+  });
+
+  bot.hears('📝 Majburiy obuna', async (ctx) => {
+    if (!await userService.isAdmin(BigInt(ctx.from!.id))) return;
+    const channels = await requiredChannelService.listAll();
+    const text = channels.length
+      ? channels.map((channel) => `ID:<code>${channel.id}</code> ${channel.title} - <code>${channel.chatId}</code>`).join('\n')
+      : 'Majburiy obuna kanallari yo\'q.';
+
+    await ctx.reply(`📝 <b>Majburiy obuna kanallari</b>\n\n${text}`, {
+      parse_mode: 'HTML',
+      ...Markup.inlineKeyboard([
+        [Markup.button.callback('➕ Kanal qo\'shish', 'required_channels:add')],
+        ...channels.map((channel) => [
+          Markup.button.callback(`O'chirish - ${channel.title}`, `required_channels:remove:${channel.id}`),
+        ]),
+      ]),
+    });
   });
 
   bot.hears('🎬 Janrlarni boshqarish', async (ctx) => {
@@ -255,6 +319,22 @@ bot.on('text', async (ctx) => {
       return;
     }
 
+    if (state === 'adding_required_channel') {
+      (ctx.session as any).state = undefined;
+      if (!await userService.isAdmin(BigInt(ctx.from!.id))) return;
+      const input = parseRequiredChannelInput(ctx.message.text);
+      if (!input) {
+        await ctx.reply('❌ Format noto\'g\'ri. Misol: <code>-1001234567890 | Asosiy kanal | https://t.me/+invite</code>', { parse_mode: 'HTML' });
+        return;
+      }
+      const channel = await requiredChannelService.add(input.chatId, input.title, input.inviteUrl);
+      await ctx.reply(`✅ Majburiy obuna kanali qo'shildi:\n<b>${channel.title}</b>\n<code>${channel.chatId}</code>`, {
+        parse_mode: 'HTML',
+        ...Keyboards.adminMenu(),
+      });
+      return;
+    }
+
     // Kino qidirish
     if (state === 'searching') {
       (ctx.session as any).state = undefined;
@@ -276,6 +356,23 @@ bot.on('text', async (ctx) => {
       analyticsService.track(BigInt(ctx.from.id), null, 'search', { query }).catch(() => {});
       return;
     }
+
+    const text = ctx.message.text.trim();
+    const numericCode = /^\d+$/.test(text) ? parseInt(text, 10) : null;
+    if (numericCode) {
+      const isAdmin = await userService.isAdmin(BigInt(ctx.from!.id));
+      const movie = await movieService.getMovieById(numericCode);
+      if (isAdmin && movie) {
+        await ctx.reply(
+          `🎬 <b>${movie.title}</b>\nKod: <code>${movie.id}</code>\n\nAmalni tanlang:`,
+          { parse_mode: 'HTML', ...Keyboards.adminMovieManage(movie.id) }
+        );
+        return;
+      }
+
+      await sendMovieCard(ctx, numericCode);
+      return;
+    }
   });
 
   // ─── Video handling: Episode upload ────────────────────────────────────────
@@ -294,7 +391,7 @@ bot.on('text', async (ctx) => {
       try {
         // Forward video to storage channel
         const forwarded = await ctx.telegram.forwardMessage(
-          config.channel.storageId,
+          config.channel.serialStorageId,
           ctx.chat!.id,
           msg.message_id
         );

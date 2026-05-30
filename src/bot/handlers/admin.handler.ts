@@ -7,6 +7,8 @@ import { analyticsService } from '../../services/analytics.service';
 import { userService } from '../../services/user.service';
 import { cache } from '../../services/cache.service';
 import { prisma } from '../../services/database.service';
+import { channelPublisherService } from '../../services/channel-publisher.service';
+import { requiredChannelService } from '../../services/required-channel.service';
 import { Keyboards } from '../../utils/keyboards';
 import { logger } from '../../utils/logger';
 
@@ -113,6 +115,32 @@ export function registerAdminHandlers(bot: Telegraf<BotContext>) {
     await ctx.reply('✅ Barcha keshlar tozalandi.');
   });
 
+  bot.action(/^admin:send_main:(\d+)$/, async (ctx) => {
+    if (!await isAdmin(ctx)) return;
+    const movieId = parseInt(ctx.match[1], 10);
+
+    try {
+      const messageId = await channelPublisherService.sendMovieToMainChannel(ctx.telegram, movieId);
+      await ctx.editMessageText(
+        `✅ Kino asosiy kanalga yuborildi.\n\nKod: <code>${movieId}</code>\nPost message_id: <code>${messageId}</code>`,
+        { parse_mode: 'HTML' }
+      ).catch(async () => {
+        await ctx.reply(`✅ Kino asosiy kanalga yuborildi. Kod: ${movieId}`);
+      });
+      await ctx.answerCbQuery('Yuborildi');
+    } catch (err) {
+      logger.error('Send movie to main channel error:', err);
+      await ctx.answerCbQuery('Yuborishda xatolik');
+      await ctx.reply('❌ Asosiy kanalga yuborilmadi. MAIN_CHANNEL_ID va bot admin huquqlarini tekshiring.');
+    }
+  });
+
+  bot.action(/^admin:edit_movie:(\d+)$/, async (ctx) => {
+    if (!await isAdmin(ctx)) return;
+    await ctx.scene.enter('edit_movie', { movieId: parseInt(ctx.match[1], 10) });
+    await ctx.answerCbQuery();
+  });
+
   // ─── /users — foydalanuvchilar soni ───────────────────────────────────────
   bot.command('users', async (ctx) => {
     if (!await isAdmin(ctx)) return;
@@ -124,6 +152,24 @@ export function registerAdminHandlers(bot: Telegraf<BotContext>) {
       `Jami: <b>${total}</b>\n👑 Adminlar: <b>${admins}</b>\n🚫 Bloklangan: <b>${banned}</b>`,
       { parse_mode: 'HTML' }
     );
+  });
+
+  bot.action('required_channels:add', async (ctx) => {
+    if (!await isAdmin(ctx)) return;
+    (ctx.session as any).state = 'adding_required_channel';
+    await ctx.reply(
+      'Majburiy obuna kanalini kiriting.\n\nFormat: <code>chat_id | nomi | invite_link</code>\nMisol: <code>-1001234567890 | Asosiy kanal | https://t.me/+invite</code>\n\nBot kanal admini bo\'lishi shart.',
+      { parse_mode: 'HTML' }
+    );
+    await ctx.answerCbQuery();
+  });
+
+  bot.action(/^required_channels:remove:(\d+)$/, async (ctx) => {
+    if (!await isAdmin(ctx)) return;
+    const channelId = parseInt(ctx.match[1], 10);
+    await requiredChannelService.remove(channelId);
+    await ctx.answerCbQuery('O\'chirildi');
+    await ctx.editMessageText('✅ Majburiy obuna kanali o\'chirildi.').catch(() => {});
   });
 
   // ─── Admin orqaga ──────────────────────────────────────────────────────────

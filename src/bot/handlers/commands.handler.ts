@@ -116,7 +116,7 @@ export function registerCommandHandlers(bot: Telegraf<BotContext>) {
     const caption = shortsService.formatShortCaption(short as any);
     let sentMessage: any;
     if (short.channelMessageId) {
-      sentMessage = await ctx.telegram.copyMessage(ctx.chat!.id, config.channel.storageId, short.channelMessageId, {
+      sentMessage = await ctx.telegram.copyMessage(ctx.chat!.id, config.channel.movieStorageId, short.channelMessageId, {
         caption, parse_mode: 'HTML',
         reply_markup: Keyboards.shorts(short.id, short.movieId).reply_markup,
       });

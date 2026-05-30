@@ -145,7 +145,7 @@ export const editSerialScene = new Scenes.WizardScene<WCtx>(
       try {
         const config = (await import('../../config')).config;
         const forwarded = await ctx.telegram.forwardMessage(
-          config.channel.storageId,
+          config.channel.serialStorageId,
           ctx.chat!.id,
           msg.message_id
         );

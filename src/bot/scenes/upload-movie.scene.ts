@@ -46,7 +46,7 @@ export const uploadMovieScene = new Scenes.WizardScene<WCtx>(
 
     try {
       const forwarded = await ctx.telegram.forwardMessage(
-        config.channel.storageId,
+        config.channel.movieStorageId,
         ctx.chat!.id,
         msg.message_id
       );
@@ -277,20 +277,17 @@ uploadMovieScene.action('upload:confirm', async (ctx) => {
   try {
     const movie = await movieService.createMovie(data);
 
-    const caption = movieService.formatMovieCaption(movie);
-    const botUsername = config.bot.username;
-
-    await ctx.telegram.sendPhoto(config.channel.storageId, movie.posterFileId!, {
-      caption,
-      parse_mode: 'HTML',
-      reply_markup: Keyboards.channelPost(movie.id, botUsername).reply_markup,
-    });
-
     await movieService.publishMovie(movie.id);
 
     await ctx.editMessageText(
-      `✅ Kino nashr etildi!\n\n🎬 <b>${movie.title}</b>\nID: ${movie.id}`,
-      { parse_mode: 'HTML' }
+      `✅ Kino yaratildi va nashr qilindi.\n\n🎬 <b>${movie.title}</b>\nKod: <code>${movie.id}</code>\n\nAsosiy kanalga yuborilsinmi?`,
+      {
+        parse_mode: 'HTML',
+        reply_markup: Markup.inlineKeyboard([
+          [Markup.button.callback('Ha, yuborish', `admin:send_main:${movie.id}`)],
+          [Markup.button.callback('Keyinroq', 'admin:cancel')],
+        ]).reply_markup,
+      }
     );
   } catch (err) {
     logger.error('Movie publish error:', err);

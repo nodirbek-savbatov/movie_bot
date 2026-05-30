@@ -79,7 +79,7 @@ export const addShortsScene = new Scenes.WizardScene<Scenes.WizardContext>(
 
     try {
       const forwarded = await ctx.telegram.forwardMessage(
-        config.channel.storageId,
+        config.channel.movieStorageId,
         ctx.chat!.id,
         msg.message_id
       );
