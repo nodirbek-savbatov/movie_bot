@@ -1,0 +1,259 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            BigInt   @id // Telegram user ID
+  username      String?
+  firstName     String
+  lastName      String?
+  languageCode  String?  @default("en")
+  isAdmin       Boolean  @default(false)
+  isBanned      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  favorites     Favorite[]
+  history       UserHistory[]
+  analytics     Analytics[]
+  shortsInteractions ShortsInteraction[]
+  referrals     Referral[]  @relation("referredBy")
+  referredBy    Referral?   @relation("referrer")
+
+  @@map("users")
+}
+
+model Genre {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  nameRu    String?
+  nameUz    String?
+  slug      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  movieGenres MovieGenre[]
+
+  @@map("genres")
+}
+
+model Movie {
+  id              Int      @id @default(autoincrement())
+  title           String
+  originalTitle   String?
+  year            Int?
+  duration        Int?     // minutes
+  country         String?
+  description     String?
+  posterFileId    String?  // Telegram file_id for poster
+  videoFileId     String?  // Telegram file_id for video
+  channelMessageId Int?    // message_id in the storage channel
+  views           Int      @default(0)
+  saves           Int      @default(0)
+  shares          Int      @default(0)
+  trendScore      Float    @default(0)
+  rating          Float?
+  tags            String[] // array of tags
+  isPublished     Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  language        String   @default("uz")
+  searchVector    Unsupported("tsvector")?
+
+  // 24h and 7d view caches updated by cron
+  views24h        Int      @default(0)
+  views7d         Int      @default(0)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  publishedAt     DateTime?
+
+  genres          MovieGenre[]
+  shorts          Short[]
+  favorites       Favorite[]
+  history         UserHistory[]
+  analytics       Analytics[]
+
+  @@index([trendScore(sort: Desc)])
+  @@index([views(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([isPublished, isActive])
+  @@map("movies")
+}
+
+model MovieGenre {
+  movieId  Int
+  genreId  Int
+  movie    Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre    Genre  @relation(fields: [genreId], references: [id])
+
+  @@id([movieId, genreId])
+  @@map("movie_genres")
+}
+
+model Short {
+  id              Int      @id @default(autoincrement())
+  movieId         Int
+  title           String?
+  videoFileId     String   // Telegram file_id
+  channelMessageId Int?    // message_id in the channel
+  duration        Int?     // seconds
+  views           Int      @default(0)
+  likes           Int      @default(0)
+  shares          Int      @default(0)
+  replays         Int      @default(0)
+  ctrToMovie      Int      @default(0)  // clicks to full movie
+  fullWatchCount  Int      @default(0)
+  rankScore       Float    @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  movie           Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  interactions    ShortsInteraction[]
+
+  @@index([rankScore(sort: Desc)])
+  @@index([movieId])
+  @@map("shorts")
+}
+
+model ShortsInteraction {
+  id        Int      @id @default(autoincrement())
+  userId    BigInt
+  shortId   Int
+  type      InteractionType
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  short     Short    @relation(fields: [shortId], references: [id], onDelete: Cascade)
+
+  @@index([userId, shortId])
+  @@map("shorts_interactions")
+}
+
+enum InteractionType {
+  VIEW
+  LIKE
+  SHARE
+  CTR_CLICK
+  REPLAY
+}
+
+model Favorite {
+  userId    BigInt
+  movieId   Int
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  movie     Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@id([userId, movieId])
+  @@map("favorites")
+}
+
+model UserHistory {
+  id        Int      @id @default(autoincrement())
+  userId    BigInt
+  movieId   Int
+  watchedAt DateTime @default(now())
+  progress  Int      @default(0) // seconds watched
+
+  user      User     @relation(fields: [userId], references: [id])
+  movie     Movie    @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@index([userId, watchedAt(sort: Desc)])
+  @@map("user_history")
+}
+
+model Analytics {
+  id        Int      @id @default(autoincrement())
+  userId    BigInt?
+  movieId   Int?
+  event     String   // view, share, save, search, etc.
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id])
+  movie     Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@index([event, createdAt])
+  @@index([movieId, createdAt])
+  @@map("analytics")
+}
+
+model TrendingCache {
+  id        Int      @id @default(autoincrement())
+  movieId   Int      @unique
+  score     Float
+  rank      Int
+  updatedAt DateTime @updatedAt
+
+  @@index([rank])
+  @@map("trending_cache")
+}
+
+model Referral {
+  id           Int      @id @default(autoincrement())
+  referrerId   BigInt   @unique
+  referredById BigInt?
+  code         String   @unique
+  uses         Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  referrer     User     @relation("referrer", fields: [referrerId], references: [id])
+  referredBy   User?    @relation("referredBy", fields: [referredById], references: [id])
+
+  @@map("referrals")
+}
+
+model Serial {
+  id              Int      @id @default(autoincrement())
+  title           String
+  description     String?
+  posterFileId    String?  // Telegram file_id
+  totalEpisodes   Int      @default(0)
+  views           Int      @default(0)
+  isPublished     Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  publishedAt     DateTime?
+
+  episodes        SerialEpisode[]
+
+  @@index([isPublished, isActive])
+  @@index([createdAt(sort: Desc)])
+  @@map("serials")
+}
+
+model SerialEpisode {
+  id              Int      @id @default(autoincrement())
+  serialId        Int
+  episodeNumber   Int
+  title           String
+  videoFileId     String   // Telegram file_id
+  channelMessageId Int?    // message_id in storage channel
+  duration        Int?     // seconds
+  views           Int      @default(0)
+  isPublished     Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  serial          Serial   @relation(fields: [serialId], references: [id], onDelete: Cascade)
+
+  @@unique([serialId, episodeNumber])
+  @@index([serialId])
+  @@map("serial_episodes")
+}
+
+model BotState {
+  userId    BigInt   @id
+  state     String
+  data      Json?
+  updatedAt DateTime @updatedAt
+
+  @@map("bot_states")
+}

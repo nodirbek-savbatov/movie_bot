@@ -1,0 +1,40 @@
+{
+  "name": "telegram-movie-bot",
+  "version": "1.0.0",
+  "description": "High-performance Telegram movie platform",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "seed": "ts-node scripts/seed.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate deploy",
+    "prisma:studio": "prisma studio",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.10.0",
+    "axios": "^1.6.7",
+    "bull": "^4.12.2",
+    "compromise": "^14.13.0",
+    "dotenv": "^16.4.5",
+    "fuse.js": "^7.0.0",
+    "ioredis": "^5.3.2",
+    "natural": "^6.12.0",
+    "node-cron": "^3.0.3",
+    "telegraf": "^4.16.3",
+    "uuid": "^9.0.1",
+    "winston": "^3.11.0"
+  },
+  "devDependencies": {
+    "@types/bull": "^4.10.0",
+    "@types/node": "^20.11.20",
+    "@types/node-cron": "^3.0.11",
+    "@types/uuid": "^9.0.8",
+    "prisma": "^5.10.0",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.9.3"
+  }
+}
